@@ -80,3 +80,4 @@ class DashboardViewSet(ViewSet):
                 "unavailable": unavailable,
             }
         })
+    

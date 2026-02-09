@@ -1,27 +1,62 @@
 from rest_framework import viewsets
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
 from .models import User
 from .serializers import UserSerializer, UserCreateSerializer
+from .permissions import IsSelfOrAdmin
 
-# @extend_schema_view(
-#     list=extend_schema(summary="Список всех пользователей", tags=['Пользователи']),
-#     create=extend_schema(summary="Регистрация нового пользователя", tags=['Пользователи']),
-#     retrieve=extend_schema(summary="Профиль конкретного пользователя", tags=['Пользователи']),
-#     update=extend_schema(summary="Полное обновление данных", tags=['Пользователи']),
-#     partial_update=extend_schema(summary="Частичное изменение профиля", tags=['Пользователи']),
-#     destroy=extend_schema(summary="Удалить аккаунт", tags=['Пользователи']),
-# )
 
 class UserViewSet(viewsets.ModelViewSet):
+
     queryset = User.objects.all()
 
-    def get_serializer_class(self):
-        return UserCreateSerializer if self.action == 'create' else UserSerializer
+    # --- Queryset control ---
 
-    # @extend_schema(
-    #     tags=['Пользователи'],
-    #     summary="Получить список всех пользователей", 
-    #     description="Возвращает список юзеров с учетом пагинации и всех языковых полей (ru, ky, en).",
-    # )
-    # def list(self, request, *args, **kwargs):
-    #     return super().list(request, *args, **kwargs)
+    def get_queryset(self):
+
+        user = self.request.user
+
+        if user.is_staff:
+            return User.objects.all()
+
+        return User.objects.filter(pk=user.pk)
+
+    # --- Serializers ---
+
+    def get_serializer_class(self):
+
+        if self.action == 'create':
+            return UserCreateSerializer
+
+        return UserSerializer
+
+    # --- Permissions ---
+
+    def get_permissions(self):
+
+        if self.action == 'create':
+            return [AllowAny()]
+
+        if self.action in [
+            'retrieve',
+            'update',
+            'partial_update',
+            'destroy'
+        ]:
+            return [IsAuthenticated(), IsSelfOrAdmin()]
+
+        return [IsAuthenticated()]
+
+    # --- Self profile ---
+
+    @action(
+        detail=False,
+        methods=['get'],
+        permission_classes=[IsAuthenticated]
+    )
+    def me(self, request):
+
+        serializer = self.get_serializer(request.user)
+        return Response(serializer.data)
